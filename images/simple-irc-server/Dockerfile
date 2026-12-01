@@ -3,9 +3,9 @@ FROM rust:1.94-bookworm AS builder
 WORKDIR /usr/src/simple-irc-server
 
 # Copy local source
-COPY src/Cargo.toml .
-COPY src/src ./src
-COPY src/config-example.toml .
+COPY Cargo.toml .
+COPY src ./src
+COPY config-example.toml .
 
 # Build release binary with default features (dns_lookup, tls_rustls are defaults or can be enabled)
 # README says: cargo build --release --features=dns_lookup,tls_rustls
