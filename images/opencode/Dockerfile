@@ -3,11 +3,11 @@
 FROM ubuntu:24.04
 
 # --- Build Arguments for Cache Invalidation & Versioning ---
-ARG GO_VERSION=1.26.3
-ARG OPENCODE_VERSION=2.0.22
-ARG EZA_VERSION=v0.23.4
-ARG BAT_VERSION=v0.26.1
-ARG FZF_VERSION=0.72.0
+ARG GO_VERSION=1.27.4
+ARG OPENCODE_VERSION=2.4.4
+ARG EZA_VERSION=v0.23.5
+ARG BAT_VERSION=v0.27.0
+ARG FZF_VERSION=0.75.0
 
 # Avoid prompts
 ENV DEBIAN_FRONTEND=noninteractive
@@ -71,7 +71,7 @@ RUN curl -fsSL -o /tmp/opencode.tgz "https://registry.npmjs.org/@opencode/cli-li
     rm -rf /tmp/opencode.tgz /tmp/package
 
 # VS Code (code-server)
-RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version 4.118.0
+RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version 4.146.0
 
 # --- 5. Switch to Developer User for Toolchains ---
 USER developer
