@@ -22,7 +22,8 @@ data:
       "skills": {{ $agent.skills | default list | toJson }},
       "git_repos": {{ $agent.gitRepos | default list | toJson }},
       "engine": {{ $agent.engine | default "opencode" | quote }},
-      "thinking": {{ $agent.thinking | default "Medium" | quote }}
+      "thinking": {{ $agent.thinking | default "Medium" | quote }},
+      "service_account": {{ $agent.serviceAccount | default "" | quote }}
     }
 {{- end }}
 {{- end }}
