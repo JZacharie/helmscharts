@@ -125,6 +125,11 @@ RUN echo 'eval "$(/home/developer/bin/starship init bash)"' >> ~/.bashrc && \
     echo 'alias ls="ls-eza"' >> ~/.bashrc && \
     echo 'alias cat="bat"' >> ~/.bashrc
 
+# Pre-install shared skills (targeting supported global agents only, avoiding PromptScript) and silence npm update notices
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
+RUN mkdir -p ~/.agents/skills ~/.config/opencode/skills && \
+    skills add vercel-labs/skills@find-skills -y -g -a antigravity -a gemini-cli -a opencode
+
 # --- 8. Final Config ---
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 USER root
