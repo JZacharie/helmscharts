@@ -23,7 +23,8 @@ data:
       "git_repos": {{ $agent.gitRepos | default list | toJson }},
       "engine": {{ $agent.engine | default "opencode" | quote }},
       "thinking": {{ $agent.thinking | default "Medium" | quote }},
-      "service_account": {{ $agent.serviceAccount | default "" | quote }}
+      "service_account": {{ $agent.serviceAccount | default "" | quote }},
+      "active_deadline_seconds": {{ $agent.activeDeadlineSeconds | default ($agent.timeoutSeconds | default 3600) }}
     }
 {{- end }}
 {{- end }}
