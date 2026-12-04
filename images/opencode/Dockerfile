@@ -128,7 +128,20 @@ RUN echo 'eval "$(/home/developer/bin/starship init bash)"' >> ~/.bashrc && \
 # Pre-install shared skills (targeting supported global agents only, avoiding PromptScript) and silence npm update notices
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 RUN mkdir -p ~/.agents/skills ~/.config/opencode/skills && \
-    skills add vercel-labs/skills@find-skills -y -g -a antigravity -a gemini-cli -a opencode
+    skills add vercel-labs/skills@find-skills -y -g -a antigravity -a gemini-cli -a opencode && \
+    skills add addyosmani/agent-skills -y -g -a antigravity -a gemini-cli -a opencode \
+      -s frontend-ui-engineering \
+      -s api-and-interface-design \
+      -s test-driven-development \
+      -s security-and-hardening \
+      -s code-review-and-quality \
+      -s planning-and-task-breakdown \
+      -s spec-driven-development \
+      -s observability-and-instrumentation \
+      -s browser-testing-with-devtools \
+      -s using-agent-skills \
+      -s incremental-implementation && \
+    skills add addyosmani/web-quality-skills@accessibility -y -g -a antigravity -a gemini-cli -a opencode
 
 # --- 8. Final Config ---
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
