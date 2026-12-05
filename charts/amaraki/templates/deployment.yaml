@@ -207,10 +207,10 @@ spec:
           resources:
             requests:
               cpu: 25m
-              memory: 64Mi
+              memory: 128Mi
             limits:
-              cpu: 250m
-              memory: 256Mi
+              cpu: 500m
+              memory: 1024Mi
           env:
             - name: ANTIGRAVITY_ACCOUNTS
               value: "joseph.zacharie.ai3@gmail.com,joseph.zacharie@gmail.com,ai1@zacharie.org,ai2@zacharie.org,ai3@zacharie.org,ai4@zacharie.org,ai5@zacharie.org,ai6@zacharie.org,ai7@zacharie.org"
@@ -251,6 +251,7 @@ spec:
                   except Exception:
                       pass
                   if proc.returncode != 0:
+                      print(f"agy rc={proc.returncode} for {acc}: {proc.stderr.strip()[:300]}", flush=True)
                       return None
                   data = json.loads(proc.stdout)
                   groups_raw = data.get("command", {}).get("data", {}).get("groups", [])
