@@ -189,3 +189,115 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          volumeMounts:
+            - name: antigravity-auth
+              mountPath: /mnt/antigravity-auth
+              readOnly: true
+        - name: agy-quota-collector
+          image: "{{ .Values.agentRunnerImage.repository }}:{{ .Values.agentRunnerImage.tag }}"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          env:
+            - name: ANTIGRAVITY_ACCOUNTS
+              value: "joseph.zacharie.ai3@gmail.com,joseph.zacharie@gmail.com,ai1@zacharie.org,ai2@zacharie.org,ai3@zacharie.org,ai4@zacharie.org,ai5@zacharie.org,ai6@zacharie.org,ai7@zacharie.org"
+          command:
+            - python3
+            - -c
+            - |
+              import json, os, shutil, subprocess, time
+              from datetime import datetime, timezone
+
+              PVC = "/mnt/antigravity-auth"
+              CACHE_PATH = os.path.join(PVC, ".quota-cache.json")
+              TMP_CACHE = os.path.join(PVC, ".quota-cache.json.tmp")
+              ACCOUNTS = [a.strip() for a in os.environ.get("ANTIGRAVITY_ACCOUNTS", "").split(",") if a.strip()]
+
+              def collect_one(acc):
+                  src_token = os.path.join(PVC, acc, "antigravity-cli", "antigravity-oauth-token")
+                  src_cred = os.path.join(PVC, acc, "config-antigravity", "credential-user-scope")
+                  if not os.path.exists(src_token) or not os.path.exists(src_cred):
+                      return None
+                  home = os.path.join("/tmp/agy-quota-home", acc)
+                  cli_dir = os.path.join(home, ".gemini", "antigravity-cli")
+                  cfg_dir = os.path.join(home, ".config", "antigravity")
+                  os.makedirs(cli_dir, exist_ok=True)
+                  os.makedirs(cfg_dir, exist_ok=True)
+                  dst_token = os.path.join(cli_dir, "antigravity-oauth-token")
+                  dst_cred = os.path.join(cfg_dir, "credential-user-scope")
+                  shutil.copy2(src_token, dst_token)
+                  shutil.copy2(src_cred, dst_cred)
+                  env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"))
+                  proc = subprocess.run(
+                      ["/home/developer/.local/bin/agy", "usage", "--json"],
+                      env=env, capture_output=True, text=True, timeout=20
+                  )
+                  try:
+                      if os.path.exists(dst_token):
+                          shutil.copy2(dst_token, src_token)
+                  except Exception:
+                      pass
+                  if proc.returncode != 0:
+                      return None
+                  data = json.loads(proc.stdout)
+                  groups_raw = data.get("command", {}).get("data", {}).get("groups", [])
+                  groups = []
+                  min_rem = None
+                  earliest_reset = None
+                  for g in groups_raw:
+                      buckets = g.get("buckets", [])
+                      if not buckets:
+                          continue
+                      frac = min(float(b.get("remaining_fraction", 1.0)) for b in buckets)
+                      pct = round(max(0.0, min(100.0, frac * 100.0)), 2)
+                      reset = next((b.get("reset_time") for b in buckets if b.get("reset_time")), None)
+                      groups.append({"name": g.get("name", "unknown"), "remaining_percent": pct, "reset_time": reset})
+                      if min_rem is None or pct < min_rem:
+                          min_rem = pct
+                      if reset and (earliest_reset is None or reset < earliest_reset):
+                          earliest_reset = reset
+                  if min_rem is None:
+                      min_rem = 100.0
+                  return {
+                      "remaining_percent": min_rem,
+                      "reset_time": earliest_reset,
+                      "groups": groups,
+                      "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  }
+
+              while True:
+                  out = {"updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "accounts": {}}
+                  for acc in ACCOUNTS:
+                      try:
+                          res = collect_one(acc)
+                          if res is not None:
+                              out["accounts"][acc] = res
+                      except Exception as e:
+                          print(f"quota error for {acc}: {e}", flush=True)
+                  try:
+                      with open(TMP_CACHE, "w") as f:
+                          json.dump(out, f)
+                      os.replace(TMP_CACHE, CACHE_PATH)
+                  except Exception as e:
+                      print(f"cache write error: {e}", flush=True)
+                  time.sleep(120)
+          volumeMounts:
+            - name: antigravity-auth
+              mountPath: /mnt/antigravity-auth
+              readOnly: false
+      volumes:
+        - name: antigravity-auth
+          persistentVolumeClaim:
+            claimName: {{ .Values.antigravityAuthPvc | default "antigravity-auth-pvc" }}
