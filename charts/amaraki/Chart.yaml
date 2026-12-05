@@ -2,7 +2,7 @@ apiVersion: v2
 name: amaraki
 description: A Helm chart for Amaraki (Chief Section 9) - Slack Agent Orchestrator & Dynamic Job Provisioner
 type: application
-version: 0.2.3
+version: 0.2.4
 appVersion: "1.0.0"
 maintainers:
   - name: JZacharie
