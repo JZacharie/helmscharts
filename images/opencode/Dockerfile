@@ -8,6 +8,9 @@ ARG OPENCODE_VERSION=2.4.4
 ARG EZA_VERSION=v0.23.5
 ARG BAT_VERSION=v0.27.0
 ARG FZF_VERSION=0.75.0
+ARG KUBECTL_VERSION=v1.31.0
+ARG GH_VERSION=2.67.0
+ARG HELM_VERSION=v3.17.1
 
 # Avoid prompts
 ENV DEBIAN_FRONTEND=noninteractive
@@ -72,6 +75,21 @@ RUN curl -fsSL -o /tmp/opencode.tgz "https://registry.npmjs.org/@opencode/cli-li
 
 # VS Code (code-server)
 RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version 4.146.0
+
+# --- 4. Amaraki Runtime CLIs (kubectl, gh, helm) ---
+RUN ARCH=$(dpkg --print-architecture) && \
+    curl -fsSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl" && \
+    chmod +x /usr/local/bin/kubectl && \
+    curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${ARCH}.tar.gz" -o /tmp/gh.tar.gz && \
+    tar -xzf /tmp/gh.tar.gz -C /tmp && \
+    mv "/tmp/gh_${GH_VERSION}_linux_${ARCH}/bin/gh" /usr/local/bin/gh && \
+    chmod +x /usr/local/bin/gh && \
+    rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_${ARCH}" && \
+    curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-${ARCH}.tar.gz" -o /tmp/helm.tar.gz && \
+    tar -xzf /tmp/helm.tar.gz -C /tmp && \
+    mv "/tmp/linux-${ARCH}/helm" /usr/local/bin/helm && \
+    chmod +x /usr/local/bin/helm && \
+    rm -rf /tmp/helm.tar.gz "/tmp/linux-${ARCH}"
 
 # --- 5. Switch to Developer User for Toolchains ---
 USER developer
@@ -142,6 +160,18 @@ RUN mkdir -p ~/.agents/skills ~/.config/opencode/skills && \
       -s using-agent-skills \
       -s incremental-implementation && \
     skills add addyosmani/web-quality-skills@accessibility -y -g -a antigravity -a gemini-cli -a opencode
+
+# Antigravity CLI (agy)
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash && \
+    test -x /home/developer/.local/bin/agy
+
+# Verify all required CLIs and pre-installed skills are present in PATH
+RUN for bin in opencode agy kubectl gh helm skills node npm uv git; do \
+      command -v "$bin" >/dev/null 2>&1 || { echo "Missing required binary: $bin" >&2; exit 1; }; \
+    done && \
+    for skill in find-skills frontend-ui-engineering api-and-interface-design test-driven-development security-and-hardening code-review-and-quality planning-and-task-breakdown spec-driven-development observability-and-instrumentation browser-testing-with-devtools using-agent-skills incremental-implementation accessibility; do \
+      test -d "$HOME/.agents/skills/$skill" || { echo "Missing required skill: $skill" >&2; exit 1; }; \
+    done
 
 # --- 8. Final Config ---
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
