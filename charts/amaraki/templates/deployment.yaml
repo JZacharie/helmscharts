@@ -129,6 +129,12 @@ spec:
                   name: {{ .Values.secrets.existingSecret }}
                   key: {{ .Values.secrets.gradiumVoiceId | default "GRADIUM_VOICE_ID" }}
                   optional: true
+            - name: OPENOBSERVE_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: OPENOBSERVE_AUTH
+                  optional: true
             {{- end }}
             {{- if .Values.gradium }}
             {{- if .Values.gradium.voiceId }}
