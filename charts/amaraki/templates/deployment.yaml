@@ -189,13 +189,14 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- if .Values.antigravityAuthPvc }}
           volumeMounts:
             - name: antigravity-auth
               mountPath: /mnt/antigravity-auth
               readOnly: true
         - name: agy-quota-collector
           image: "{{ .Values.agentRunnerImage.repository }}:{{ .Values.agentRunnerImage.tag }}"
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -300,4 +301,5 @@ spec:
       volumes:
         - name: antigravity-auth
           persistentVolumeClaim:
-            claimName: {{ .Values.antigravityAuthPvc | default "antigravity-auth-pvc" }}
+            claimName: {{ .Values.antigravityAuthPvc }}
+          {{- end }}
