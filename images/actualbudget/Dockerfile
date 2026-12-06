@@ -1,7 +1,7 @@
 # ==============================================================================
 # Hardened ActualBudget Server Build (Security Patched)
 # ==============================================================================
-FROM actualbudget/actual-server:26.11.0
+FROM actualbudget/actual-server:26.12.0
 
 USER root
 
