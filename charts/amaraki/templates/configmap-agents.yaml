@@ -24,7 +24,8 @@ data:
       "engine": {{ $agent.engine | default "opencode" | quote }},
       "thinking": {{ $agent.thinking | default "Medium" | quote }},
       "service_account": {{ $agent.serviceAccount | default "" | quote }},
-      "active_deadline_seconds": {{ $agent.activeDeadlineSeconds | default ($agent.timeoutSeconds | default 3600) }}
+      "active_deadline_seconds": {{ $agent.activeDeadlineSeconds | default ($agent.timeoutSeconds | default 3600) }},
+      "nfs_mounts": {{ $agent.nfsMounts | default list | toJson }}
     }
 {{- end }}
 {{- end }}
