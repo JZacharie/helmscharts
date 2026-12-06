@@ -24,9 +24,9 @@ vault:
   mountPath: "secret"
   # The path in Vault where the secret is stored (e.g. secret/data/maintenance/ssh-key -> maintenance/ssh-key)
   secretPath: "maintenance/ssh-key"
-  # The key in the Vault secret that contains the PRIVATE KEY content
-  secretKey: "id_rsa"
-  
+  # The key in the Vault secret that contains the PRIVATE KEY content (OpenSSH Ed25519 format)
+  secretKey: "id_ed25519"
+
   auth:
     # If set, a Secret will be created with this token.
     # If empty, you must ensure the secret referenced by secretName exists.

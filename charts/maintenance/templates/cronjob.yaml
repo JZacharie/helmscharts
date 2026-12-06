@@ -41,10 +41,20 @@ spec:
               # Restore https repositories
               sed -i 's/http:/https:/g' /etc/apk/repositories
               
-              # Setup SSH key with correct permissions
+              # Setup SSH key with correct permissions (prefer OpenSSH Ed25519, fallback to ssh-privatekey or legacy id_rsa)
               mkdir -p /root/.ssh
-              cp /ssh-key/id_rsa /root/.ssh/id_rsa
-              chmod 600 /root/.ssh/id_rsa
+              SSH_KEY="/root/.ssh/id_ed25519"
+              if [ -f /ssh-key/id_ed25519 ]; then
+                cp /ssh-key/id_ed25519 "$SSH_KEY"
+              elif [ -f /ssh-key/ssh-privatekey ]; then
+                cp /ssh-key/ssh-privatekey "$SSH_KEY"
+              elif [ -f /ssh-key/id_rsa ]; then
+                cp /ssh-key/id_rsa "$SSH_KEY"
+              else
+                echo "ERROR: No SSH private key found in /ssh-key"
+                exit 1
+              fi
+              chmod 600 "$SSH_KEY"
               
               # Install kubectl
               curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
@@ -75,16 +85,16 @@ spec:
                 
                 # Check if SSH is accessible
                 echo "Testing SSH connectivity..."
-                if ! ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -i /root/.ssh/id_rsa joseph@$NODE_IP "echo 'SSH connection successful'" 2>&1; then
+                if ! ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -i "$SSH_KEY" joseph@$NODE_IP "echo 'SSH connection successful'" 2>&1; then
                   echo "ERROR: SSH connection failed for $NODE_IP. Verification of keys or firewall rules may be needed."
                   continue
                 fi
                 
                 # Detect OS type
-                OS_INFO=$(ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_rsa joseph@$NODE_IP "cat /etc/os-release" 2>/dev/null || echo "")
+                OS_INFO=$(ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" joseph@$NODE_IP "cat /etc/os-release" 2>/dev/null || echo "")
                 
                 # Check if it's a read-only system (Kairos)
-                IS_READONLY=$(ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_rsa joseph@$NODE_IP "mount | grep -q 'on / type overlay' && echo 'true' || echo 'false'" 2>/dev/null || echo "false")
+                IS_READONLY=$(ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" joseph@$NODE_IP "mount | grep -q 'on / type overlay' && echo 'true' || echo 'false'" 2>/dev/null || echo "false")
                 
                 PRETTY_OS=$(echo "$OS_INFO" | grep PRETTY_NAME | cut -d'"' -f2 || echo 'Unknown')
                 echo "OS: $PRETTY_OS"
@@ -107,7 +117,7 @@ spec:
                 else
                 {{- end }}
                   echo "Action: Cleaning up unused container images..."
-                  if ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_rsa joseph@$NODE_IP "sudo crictl rmi --prune" 2>&1; then
+                  if ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" joseph@$NODE_IP "sudo crictl rmi --prune" 2>&1; then
                     echo "Result: ✓ Image cleanup completed"
                   else
                     echo "Result: ✗ Image cleanup failed"
@@ -125,7 +135,7 @@ spec:
                     echo "Action: Updating Debian/Ubuntu packages..."
                     
                     # Update package lists
-                    if ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_rsa joseph@$NODE_IP "sudo apt-get update" 2>&1; then
+                    if ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" joseph@$NODE_IP "sudo apt-get update" 2>&1; then
                       echo "Step 1: ✓ Package lists updated"
                     else
                       echo "Step 1: ✗ Failed to update package lists"
@@ -133,14 +143,14 @@ spec:
                     fi
                     
                     # Upgrade packages (non-interactive)
-                    if ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_rsa joseph@$NODE_IP "sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold'" 2>&1; then
+                    if ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" joseph@$NODE_IP "sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold'" 2>&1; then
                       echo "Step 2: ✓ Packages upgraded"
                     else
                       echo "Step 2: ✗ Package upgrade failed"
                     fi
                     
                     # Clean up
-                    ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_rsa joseph@$NODE_IP "sudo apt-get autoremove -y && sudo apt-get clean" 2>&1 || true
+                    ssh -o StrictHostKeyChecking=no -i "$SSH_KEY" joseph@$NODE_IP "sudo apt-get autoremove -y && sudo apt-get clean" 2>&1 || true
                     echo "Step 3: ✓ Package cleanup completed"
                   else
                     echo "Action: Unsupported OS for package updates"

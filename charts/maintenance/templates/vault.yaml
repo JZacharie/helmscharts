@@ -40,7 +40,7 @@ spec:
     name: ssh-key
     creationPolicy: Owner
   data:
-  - secretKey: id_rsa
+  - secretKey: id_ed25519
     remoteRef:
       key: {{ .Values.vault.secretPath }}
       property: {{ .Values.vault.secretKey }}
