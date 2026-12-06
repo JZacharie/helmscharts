@@ -1,7 +1,7 @@
 # ==============================================================================
 # Hardened Miniflux Build (Security Patched)
 # ==============================================================================
-FROM ghcr.io/miniflux/miniflux:2.3.5
+FROM ghcr.io/miniflux/miniflux:2.3.6
 
 USER root
 
