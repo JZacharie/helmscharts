@@ -159,7 +159,10 @@ RUN mkdir -p ~/.agents/skills ~/.config/opencode/skills && \
       -s browser-testing-with-devtools \
       -s using-agent-skills \
       -s incremental-implementation && \
-    skills add addyosmani/web-quality-skills@accessibility -y -g -a antigravity -a gemini-cli -a opencode
+    skills add addyosmani/web-quality-skills@accessibility -y -g -a antigravity -a gemini-cli -a opencode && \
+    skills add cloudflare/skills -y -g -a antigravity -a gemini-cli -a opencode \
+      -s cloudflare \
+      -s cloudflare-one
 
 # Antigravity CLI (agy)
 RUN curl -fsSL https://antigravity.google/cli/install.sh | bash && \
@@ -169,8 +172,8 @@ RUN curl -fsSL https://antigravity.google/cli/install.sh | bash && \
 RUN for bin in opencode agy kubectl gh helm skills node npm uv git; do \
       command -v "$bin" >/dev/null 2>&1 || { echo "Missing required binary: $bin" >&2; exit 1; }; \
     done && \
-    for skill in find-skills frontend-ui-engineering api-and-interface-design test-driven-development security-and-hardening code-review-and-quality planning-and-task-breakdown spec-driven-development observability-and-instrumentation browser-testing-with-devtools using-agent-skills incremental-implementation accessibility; do \
-      test -d "$HOME/.agents/skills/$skill" || { echo "Missing required skill: $skill" >&2; exit 1; }; \
+    for skill in find-skills frontend-ui-engineering api-and-interface-design test-driven-development security-and-hardening code-review-and-quality planning-and-task-breakdown spec-driven-development observability-and-instrumentation browser-testing-with-devtools using-agent-skills incremental-implementation accessibility cloudflare cloudflare-one; do \
+      test -d "$HOME/.agents/skills/$skill" && test -f "$HOME/.agents/skills/$skill/SKILL.md" || { echo "Missing required skill: $skill" >&2; exit 1; }; \
     done
 
 # --- 8. Final Config ---
