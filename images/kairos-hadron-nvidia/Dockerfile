@@ -4,7 +4,7 @@
 # It is designed to extend:
 # quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.9.1-k3s-v1.37.3-k3s1
 
-ARG HADRON_VERSION=v0.6.6
+ARG HADRON_VERSION=v0.6.3
 # Full Kairos image ref (includes kairos-agent required by NodeOpUpgrade).
 # BASE_IMAGE_TAG must be set explicitly — it's the full quay.io tag, not just HADRON_VERSION.
 ARG BASE_IMAGE=quay.io/kairos/hadron
