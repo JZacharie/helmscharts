@@ -262,29 +262,34 @@ RUN echo "blacklist nouveau" > ${OUTPUT}/etc/modprobe.d/blacklist-nouveau.conf
 # without it the hook fails with "stat /sbin/ldconfig: no such file or directory"
 # and GPU pods cannot start.
 #
-# On Hadron the layout is:  /sbin -> usr/bin   AND   /usr/sbin -> bin
-# Both /sbin/ldconfig and /usr/sbin/ldconfig therefore resolve to /usr/bin/ldconfig.
+# On Hadron the layout is: /sbin -> usr/sbin, and /usr/sbin may be either a real
+# directory or a symlink to bin depending on the Hadron version.
 #
 # CRITICAL: do NOT create ${OUTPUT}/usr/sbin/ in this stage. Because we COPY this
-# stage with `--link`, BuildKit overlays the directory entry — and a real directory
-# in our layer would replace the base image's /usr/sbin symlink with an (almost
-# empty) real directory, hiding every binary normally reachable via /usr/sbin
-# (modprobe, init, systemctl, iptables, ...). That in turn breaks the kernel's
-# request_module() auto-loading (kernel reads /proc/sys/kernel/modprobe =
-# /usr/sbin/modprobe), so Cilium fails with "operation not supported" when
-# creating veth/vxlan devices and the whole CNI stack collapses.
+# stage with `--link`, BuildKit overlays the directory entry — and if the base
+# image has /usr/sbin as a symlink, a real directory in our layer would replace
+# it with an (almost empty) real directory, hiding every binary normally
+# reachable via /usr/sbin (modprobe, init, systemctl, iptables, ...). That in
+# turn breaks the kernel's request_module() auto-loading (kernel reads
+# /proc/sys/kernel/modprobe = /usr/sbin/modprobe), so Cilium fails with
+# "operation not supported" when creating veth/vxlan devices.
 #
-# Place the binary at /usr/bin/ldconfig: the base /usr/bin is a real directory
-# and a normal merge, and all of /sbin/ldconfig, /usr/sbin/ldconfig and
-# /usr/bin/ldconfig resolve here. On Ubuntu 24.04 /sbin/ldconfig is a 387-byte
-# wrapper script that delegates to /sbin/ldconfig.real — copy the real glibc
-# binary directly, not the wrapper.
+# Place the binary at /usr/bin/ldconfig (base /usr/bin is always a real
+# directory and a normal merge), and create /usr/sbin/ldconfig -> ../bin/ldconfig
+# in the final hadron-extension stage when /usr/sbin is a real directory.
+# On Ubuntu 24.04 /sbin/ldconfig is a 387-byte wrapper script that delegates to
+# /sbin/ldconfig.real — copy the real glibc binary directly, not the wrapper.
 RUN cp -a /sbin/ldconfig.real ${OUTPUT}/usr/bin/ldconfig
 
 # Final Stage: Merge onto Kairos Hadron base image
 FROM ${BASE_IMAGE}:${BASE_IMAGE_TAG} AS hadron-extension
 COPY --link --from=modules-builder /output/ /usr/
 COPY --link --from=nvidia-builder /output/ /
+# Expose /sbin/ldconfig -> /usr/bin/ldconfig when /usr/sbin is a real directory
+# (on Hadron v0.6.3+, /sbin -> usr/sbin and /usr/sbin is not a symlink to bin).
+RUN if [ -d /usr/sbin ] && [ ! -L /usr/sbin ]; then \
+      ln -sf ../bin/ldconfig /usr/sbin/ldconfig; \
+    fi
 # Ensure /boot/vmlinuz is a relative symlink to avoid GRUB loopback resolution failure
 RUN if [ -L /boot/vmlinuz ]; then \
       target=$(readlink /boot/vmlinuz); \
