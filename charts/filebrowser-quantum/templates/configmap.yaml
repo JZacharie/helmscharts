@@ -27,14 +27,17 @@ data:
 
   drop_server.py: |
     #!/usr/bin/env python3
-    import cgi
     import json
     import os
     import re
     import shutil
     import stat
+    import tempfile
     import time
     import urllib.parse
+    from email.message import Message
+    from email.parser import BytesParser
+    from email.policy import default as email_policy
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from pathlib import Path
 
@@ -82,6 +85,109 @@ data:
             os.chmod(path, 0o777)
         except Exception:
             pass
+
+    def parse_multipart_form(rfile, content_type: str, content_length: int):
+        """Stream-parse multipart/form-data without cgi (removed in Python 3.13)."""
+        ctype_msg = Message()
+        ctype_msg["content-type"] = content_type
+        boundary = ctype_msg.get_param("boundary")
+        if not boundary:
+            raise ValueError("En-tête multipart sans boundary")
+        if isinstance(boundary, tuple):
+            boundary = boundary[-1]
+        sep = b"\r\n--" + boundary.encode("latin-1")
+        keep = len(sep) + 2
+
+        fields = {}
+        files = {}
+        remaining = content_length
+        buf = b"\r\n"
+        state = "preamble"
+        current_name = None
+        current_filename = None
+        current_sink = None
+
+        def _read_more():
+            nonlocal remaining, buf
+            if remaining <= 0:
+                return False
+            chunk = rfile.read(min(65536, remaining))
+            if not chunk:
+                remaining = 0
+                return False
+            remaining -= len(chunk)
+            buf += chunk
+            return True
+
+        def _finish_part():
+            nonlocal current_name, current_filename, current_sink
+            if current_sink is None or current_name is None:
+                return
+            if current_filename is not None:
+                current_sink.seek(0)
+                files[current_name] = (current_filename, current_sink)
+            else:
+                current_sink.seek(0)
+                fields[current_name] = current_sink.read().decode("utf-8", errors="replace")
+                current_sink.close()
+            current_name = None
+            current_filename = None
+            current_sink = None
+
+        try:
+            while True:
+                if state in ("preamble", "body"):
+                    idx = buf.find(sep)
+                    while idx == -1 and len(buf) < keep and _read_more():
+                        idx = buf.find(sep)
+                    if idx != -1:
+                        while len(buf) < idx + len(sep) + 2 and _read_more():
+                            pass
+                        if state == "body" and current_sink is not None and idx > 0:
+                            current_sink.write(buf[:idx])
+                        _finish_part()
+                        after = buf[idx + len(sep):idx + len(sep) + 2]
+                        buf = buf[idx + len(sep) + 2:]
+                        if after == b"--":
+                            break
+                        state = "headers"
+                        continue
+                    if state == "body" and current_sink is not None and len(buf) > keep:
+                        flush_len = len(buf) - keep
+                        current_sink.write(buf[:flush_len])
+                        buf = buf[flush_len:]
+                    elif state == "preamble" and len(buf) > keep:
+                        buf = buf[-keep:]
+                    if not _read_more():
+                        if state == "body" and current_sink is not None and buf:
+                            current_sink.write(buf)
+                        _finish_part()
+                        break
+                elif state == "headers":
+                    hdr_end = buf.find(b"\r\n\r\n")
+                    while hdr_end == -1 and _read_more():
+                        hdr_end = buf.find(b"\r\n\r\n")
+                    if hdr_end == -1:
+                        break
+                    raw_headers = buf[:hdr_end + 2]
+                    buf = buf[hdr_end + 4:]
+                    part_msg = BytesParser(policy=email_policy).parsebytes(raw_headers)
+                    current_name = part_msg.get_param("name", header="content-disposition")
+                    current_filename = part_msg.get_param("filename", header="content-disposition")
+                    if isinstance(current_name, tuple):
+                        current_name = current_name[-1]
+                    if isinstance(current_filename, tuple):
+                        current_filename = current_filename[-1]
+                    current_sink = tempfile.SpooledTemporaryFile(max_size=1024 * 1024)
+                    state = "body"
+        except Exception:
+            if current_sink is not None:
+                current_sink.close()
+            for _, fobj in files.values():
+                fobj.close()
+            raise
+
+        return fields, files
 
     HTML_PAGE = """<!DOCTYPE html>
     <html lang="fr" class="dark">
@@ -379,42 +485,45 @@ data:
                 try:
                     ctype = self.headers.get("Content-Type", "")
                     if "multipart/form-data" in ctype:
-                        form = cgi.FieldStorage(
-                            fp=self.rfile,
-                            headers=self.headers,
-                            environ={"REQUEST_METHOD": "POST", "CONTENT_TYPE": ctype},
-                        )
-                        pool = form.getvalue("pool", "podcasts")
-                        subpath = form.getvalue("subpath", "")
-                        custom_name = form.getvalue("filename", "") or form.getvalue("title", "")
-                        if "file" not in form:
-                            return self._send_json(400, {"ok": False, "error": "Champ 'file' manquant"})
-                        file_item = form["file"]
-                        orig_name = getattr(file_item, "filename", None) or "podcast.m4a"
-                        if custom_name:
-                            ext = os.path.splitext(orig_name)[1] or ".m4a"
-                            if not os.path.splitext(custom_name)[1]:
-                                custom_name = custom_name + ext
-                            fname = sanitize_filename(custom_name)
-                        else:
-                            fname = sanitize_filename(orig_name)
+                        length = int(self.headers.get("Content-Length", "0"))
+                        if length <= 0:
+                            return self._send_json(400, {"ok": False, "error": "Corps multipart vide"})
+                        fields, files = parse_multipart_form(self.rfile, ctype, length)
+                        try:
+                            pool = fields.get("pool", "podcasts")
+                            subpath = fields.get("subpath", "")
+                            custom_name = fields.get("filename", "") or fields.get("title", "")
+                            if "file" not in files:
+                                return self._send_json(400, {"ok": False, "error": "Champ 'file' manquant"})
+                            orig_name, file_obj = files["file"]
+                            orig_name = orig_name or "podcast.m4a"
+                            if custom_name:
+                                ext = os.path.splitext(orig_name)[1] or ".m4a"
+                                if not os.path.splitext(custom_name)[1]:
+                                    custom_name = custom_name + ext
+                                fname = sanitize_filename(custom_name)
+                            else:
+                                fname = sanitize_filename(orig_name)
 
-                        target_dir = resolve_safe_path(pool, subpath)
-                        target_dir.mkdir(parents=True, exist_ok=True)
-                        apply_permissions(target_dir)
-                        dest_file = target_dir / fname
-                        with open(dest_file, "wb") as f:
-                            shutil.copyfileobj(file_item.file, f)
-                        apply_permissions(dest_file)
-                        size = dest_file.stat().st_size
-                        return self._send_json(200, {
-                            "ok": True,
-                            "pool": pool,
-                            "filename": fname,
-                            "path": str(dest_file),
-                            "size": size,
-                            "size_human": human_size(size),
-                        })
+                            target_dir = resolve_safe_path(pool, subpath)
+                            target_dir.mkdir(parents=True, exist_ok=True)
+                            apply_permissions(target_dir)
+                            dest_file = target_dir / fname
+                            with open(dest_file, "wb") as f:
+                                shutil.copyfileobj(file_obj, f)
+                            apply_permissions(dest_file)
+                            size = dest_file.stat().st_size
+                            return self._send_json(200, {
+                                "ok": True,
+                                "pool": pool,
+                                "filename": fname,
+                                "path": str(dest_file),
+                                "size": size,
+                                "size_human": human_size(size),
+                            })
+                        finally:
+                            for _, fobj in files.values():
+                                fobj.close()
                     else:
                         # Raw binary body upload: POST /drop/api/upload?pool=podcasts&filename=mon_podcast.m4a
                         length = int(self.headers.get("Content-Length", "0"))
