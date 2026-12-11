@@ -213,7 +213,7 @@ spec:
               memory: 1024Mi
           env:
             - name: ANTIGRAVITY_ACCOUNTS
-              value: "joseph.zacharie.ai3@gmail.com,joseph.zacharie@gmail.com,ai1@zacharie.org,ai2@zacharie.org,ai3@zacharie.org,ai4@zacharie.org,ai5@zacharie.org,ai6@zacharie.org,ai7@zacharie.org"
+              value: "ai1@zacharie.org,ai2@zacharie.org,ai3@zacharie.org,ai4@zacharie.org,ai5@zacharie.org,ai6@zacharie.org,ai7@zacharie.org,joseph.zacharie.ai3@gmail.com"
           command:
             - python3
             - -c
