@@ -68,5 +68,5 @@ spec:
               port: http
             initialDelaySeconds: 3
             periodSeconds: 10
-              resources:
+          resources:
             {{- toYaml .Values.resources | nindent 12 }}
