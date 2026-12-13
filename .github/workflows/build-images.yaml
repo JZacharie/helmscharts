@@ -16,7 +16,7 @@ env:
 
 jobs:
   discover:
-    runs-on: ubuntu-latest
+    runs-on: helmscharts-runner
     outputs:
       images: ${{ steps.set-matrix.outputs.images }}
     steps:
@@ -60,7 +60,7 @@ jobs:
 
   build:
     needs: discover
-    runs-on: ubuntu-latest
+    runs-on: helmscharts-runner
     if: ${{ needs.discover.outputs.images != '[]' && needs.discover.outputs.images != '' }}
     strategy:
       fail-fast: false
