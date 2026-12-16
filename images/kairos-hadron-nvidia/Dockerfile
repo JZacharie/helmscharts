@@ -159,7 +159,9 @@ RUN cp -a /usr/bin/nvidia-container-toolkit ${OUTPUT}/usr/bin/ && \
 RUN cp -a /usr/bin/nvtop ${OUTPUT}/usr/bin/
 
 # QEMU Guest Agent (Proxmox VE integration)
-# Placed in /usr/bin/qemu-ga (on Hadron /usr/sbin is a symlink to bin, so /usr/sbin/qemu-ga resolves here).
+# Placed in /usr/bin/qemu-ga; on Hadron v0.6.3+ where /usr/sbin is a real directory,
+# /usr/sbin/qemu-ga -> ../bin/qemu-ga is created in the final hadron-extension stage so
+# qemu-guest-agent.service (ExecStart=/usr/sbin/qemu-ga) can launch it.
 # Service unit, udev rule, and multi-user target symlink enable automatic start when virtio-serial is detected.
 RUN cp -a /usr/sbin/qemu-ga ${OUTPUT}/usr/bin/qemu-ga && \
     mkdir -p ${OUTPUT}/usr/lib/systemd/system \
@@ -285,10 +287,11 @@ RUN cp -a /sbin/ldconfig.real ${OUTPUT}/usr/bin/ldconfig
 FROM ${BASE_IMAGE}:${BASE_IMAGE_TAG} AS hadron-extension
 COPY --link --from=modules-builder /output/ /usr/
 COPY --link --from=nvidia-builder /output/ /
-# Expose /sbin/ldconfig -> /usr/bin/ldconfig when /usr/sbin is a real directory
-# (on Hadron v0.6.3+, /sbin -> usr/sbin and /usr/sbin is not a symlink to bin).
+# Expose /sbin/ldconfig -> /usr/bin/ldconfig and /usr/sbin/qemu-ga -> /usr/bin/qemu-ga
+# when /usr/sbin is a real directory (on Hadron v0.6.3+, /sbin -> usr/sbin and /usr/sbin is not a symlink to bin).
 RUN if [ -d /usr/sbin ] && [ ! -L /usr/sbin ]; then \
       ln -sf ../bin/ldconfig /usr/sbin/ldconfig; \
+      ln -sf ../bin/qemu-ga /usr/sbin/qemu-ga; \
     fi
 # Ensure /boot/vmlinuz is a relative symlink to avoid GRUB loopback resolution failure
 RUN if [ -L /boot/vmlinuz ]; then \
