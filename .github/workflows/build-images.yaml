@@ -14,9 +14,13 @@ env:
   REGISTRY: ghcr.io
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
+concurrency:
+  group: build-images-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   discover:
-    runs-on: helmscharts-runner
+    runs-on: ubuntu-latest
     outputs:
       images: ${{ steps.set-matrix.outputs.images }}
     steps:
@@ -60,10 +64,11 @@ jobs:
 
   build:
     needs: discover
-    runs-on: helmscharts-runner
+    runs-on: ubuntu-latest
     if: ${{ needs.discover.outputs.images != '[]' && needs.discover.outputs.images != '' }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         image_path: ${{ fromJson(needs.discover.outputs.images) }}
     permissions:
@@ -146,5 +151,5 @@ jobs:
           tags: ${{ steps.gen-tags.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           target: ${{ steps.gen-tags.outputs.target }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ steps.prepare.outputs.image_name }}
+          cache-to: type=gha,mode=max,scope=${{ steps.prepare.outputs.image_name }}
