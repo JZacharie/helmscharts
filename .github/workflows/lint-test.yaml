@@ -1,13 +1,24 @@
 name: Lint and Test Charts
 
-on: pull_request
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'charts/**'
+      - '.ci/**'
+      - '.github/workflows/lint-test.yaml'
+
+concurrency:
+  group: lint-test-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
   lint-test:
-    runs-on: helmscharts-runner
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -19,7 +30,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: 3.15
+          python-version: "3.13"
 
       - name: Install chart-testing
         uses: helm/chart-testing-action@v2.8.0
