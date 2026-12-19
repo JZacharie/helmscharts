@@ -1,4 +1,4 @@
-# Trigger full rebuild of all Docker images
+# Build and push Docker images (incremental on push, selective or full on workflow_dispatch)
 name: Build and Push Docker Images
 
 on:
@@ -7,8 +7,12 @@ on:
       - main
     paths:
       - 'images/**'
-      - '.github/workflows/build-images.yaml'
   workflow_dispatch:
+    inputs:
+      image:
+        description: 'Optional single image directory (e.g. images/opencode). Leave empty to rebuild all.'
+        required: false
+        type: string
 
 env:
   REGISTRY: ghcr.io
@@ -33,18 +37,20 @@ jobs:
         id: set-matrix
         run: |
           # Determine candidate directories
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ] || [ "${{ github.event.before }}" == "0000000000000000000000000000000000000000" ]; then
-             echo "Full build triggered"
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+             if [ -n "${{ github.event.inputs.image }}" ]; then
+                echo "Selective build triggered: ${{ github.event.inputs.image }}"
+                CANDIDATES="${{ github.event.inputs.image }}"
+             else
+                echo "Full build triggered manually"
+                CANDIDATES=$(find images -name Dockerfile -exec dirname {} \;)
+             fi
+          elif [ "${{ github.event.before }}" == "0000000000000000000000000000000000000000" ]; then
+             echo "Initial push, full build triggered"
              CANDIDATES=$(find images -name Dockerfile -exec dirname {} \;)
           else
-             # Check if the workflow itself changed
-             if git diff --name-only ${{ github.event.before }} ${{ github.event.after }} | grep -E '^.github/workflows/build-images.yaml'; then
-                echo "Workflow changed, full build"
-                CANDIDATES=$(find images -name Dockerfile -exec dirname {} \;)
-             else
-                echo "Incremental build"
-                CANDIDATES=$(git diff --name-only ${{ github.event.before }} ${{ github.event.after }} | grep '^images/' | cut -d/ -f1,2 | sort -u || true)
-             fi
+             echo "Incremental build"
+             CANDIDATES=$(git diff --name-only ${{ github.event.before }} ${{ github.event.after }} | grep '^images/' | cut -d/ -f1,2 | sort -u || true)
           fi
           
           IMAGES=()
@@ -79,13 +85,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Free disk space
+      - name: Free disk space (only if < 10GB free)
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          df -h
+          AVAIL_GB=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          echo "Available disk space: ${AVAIL_GB}GB"
+          if [ "${AVAIL_GB:-0}" -lt 10 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            df -h
+          fi
 
       - name: Prepare Image Name
         id: prepare
