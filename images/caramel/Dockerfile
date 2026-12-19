@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for Caramel (https://github.com/Zouhairmaj/Caramel)
 # Lightweight Jellyfin-compatible media server written in Rust (port 8096).
-FROM rust:1-trixie AS builder
+FROM debian:trixie-slim AS source
 
 ARG CARAMEL_REF=main
 
@@ -8,10 +8,27 @@ WORKDIR /src
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && git clone --depth 1 --branch "${CARAMEL_REF}" https://github.com/Zouhairmaj/Caramel.git .
 
-RUN git clone --depth 1 --branch "${CARAMEL_REF}" https://github.com/Zouhairmaj/Caramel.git . \
-    && CARGO_BUILD_JOBS=2 cargo build --release --locked -p caramel-server --bin caramel
+FROM node:22-slim AS web-builder
+
+WORKDIR /src/web
+
+COPY --from=source /src/web ./
+
+RUN corepack enable \
+    && pnpm install --frozen-lockfile \
+    && pnpm build
+
+FROM rust:1-trixie AS builder
+
+WORKDIR /src
+
+COPY --from=source /src ./
+COPY --from=web-builder /src/web/dist ./web/dist
+
+RUN CARGO_BUILD_JOBS=2 cargo build --release --locked -p caramel-server --bin caramel
 
 FROM debian:trixie-slim
 
