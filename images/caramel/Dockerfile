@@ -11,15 +11,15 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && git clone --depth 1 --branch "${CARAMEL_REF}" https://github.com/Zouhairmaj/Caramel.git .
 
-FROM node:22-slim AS web-builder
+FROM node:24-slim AS web-builder
 
 WORKDIR /src/web
 
 COPY --from=source /src/web ./
 
-RUN corepack enable \
+RUN npm install -g pnpm@10.30.1 \
     && pnpm install --frozen-lockfile \
-    && pnpm build
+    && pnpm run build
 
 FROM rust:1-trixie AS builder
 
