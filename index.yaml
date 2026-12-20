@@ -198,6 +198,18 @@ entries:
   common:
   - apiVersion: v2
     appVersion: 1.0.0
+    created: "2026-12-20T04:06:55.107864211Z"
+    description: Common library chart for JZacharie Helm charts
+    digest: 5f67d80c9fd526579bb9fc24816fad95b596ccab6970a5c3409acad62437bea7
+    maintainers:
+    - name: JZacharie
+    name: common
+    type: library
+    urls:
+    - https://github.com/JZacharie/helmscharts/releases/download/common-0.5.4-rc/common-0.5.4-rc.tgz
+    version: 0.5.4-rc
+  - apiVersion: v2
+    appVersion: 1.0.0
     created: "2026-12-18T06:21:33.244593721Z"
     description: Common library chart for JZacharie Helm charts
     digest: ba067a43f6e15fc8dbba47feedf38963881f0e07f0e4f3f15fa11cee6bf3d39e
@@ -1346,4 +1358,4 @@ entries:
     urls:
     - https://jzacharie.github.io/helmscharts/whisperx-0.1.2.tgz
     version: 0.1.2
-generated: "2026-12-19T09:08:37.186488223Z"
+generated: "2026-12-20T04:06:55.107919739Z"
