@@ -1,7 +1,7 @@
 # ==============================================================================
 # Hardened Changedetection.io Build (Security Patched)
 # ==============================================================================
-FROM ghcr.io/dgtlmoon/changedetection.io:0.70.4
+FROM ghcr.io/dgtlmoon/changedetection.io:0.71.4
 
 USER root
 
