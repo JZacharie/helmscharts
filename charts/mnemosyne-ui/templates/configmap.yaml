@@ -75,13 +75,14 @@ data:
         </div>
 
         <script>
-          const state = {
-            mnemosyneUrl: localStorage.getItem('mnemosyneUrl') || '{{ .Values.config.mnemosyneUrl }}',
-            ollamaUrl: localStorage.getItem('ollamaUrl') || '{{ .Values.config.ollamaUrl }}',
-            ollamaModel: localStorage.getItem('ollamaModel') || '{{ .Values.config.ollamaModel }}',
-            results: []
+          window.__CONFIG__ = {
+            mnemosyneUrl: '{{ .Values.config.mnemosyneUrl }}',
+            ollamaUrl: '{{ .Values.config.ollamaUrl }}',
+            ollamaModel: '{{ .Values.config.ollamaModel }}'
           };
-{{ .Files.Get "files/script.js" | nindent 10 | replace "const state = {" "// state init" | replace "mnemosyneUrl: localStorage.getItem('mnemosyneUrl') || 'http://localhost:8080'," "" | replace "ollamaUrl: localStorage.getItem('ollamaUrl') || 'http://localhost:11434'," "" | replace "ollamaModel: localStorage.getItem('ollamaModel') || 'llama3'," "" | replace "results: []" "" | replace "};" "" }}
+        </script>
+        <script>
+{{ .Files.Get "files/script.js" | nindent 10 }}
         </script>
     </body>
     </html>

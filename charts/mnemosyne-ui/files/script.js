@@ -4,10 +4,12 @@ if (savedMnemosyneUrl && (savedMnemosyneUrl.includes('.local') || savedMnemosyne
   localStorage.removeItem('mnemosyneUrl');
 }
 
+const cfg = (typeof window !== 'undefined' && window.__CONFIG__) ? window.__CONFIG__ : {};
+
 const state = {
-  mnemosyneUrl: localStorage.getItem('mnemosyneUrl') || 'http://localhost:8080',
-  ollamaUrl: localStorage.getItem('ollamaUrl') || 'http://192.168.0.58:11434',
-  ollamaModel: localStorage.getItem('ollamaModel') || 'llama3.1:8b',
+  mnemosyneUrl: localStorage.getItem('mnemosyneUrl') !== null ? localStorage.getItem('mnemosyneUrl') : (cfg.mnemosyneUrl || ''),
+  ollamaUrl: localStorage.getItem('ollamaUrl') || cfg.ollamaUrl || 'http://192.168.0.58:11434',
+  ollamaModel: localStorage.getItem('ollamaModel') || cfg.ollamaModel || 'llama3.1:8b',
   results: []
 };
 
@@ -36,21 +38,23 @@ document.getElementById('mnemosyneInput').value = state.mnemosyneUrl;
 document.getElementById('ollamaUrlInput').value = state.ollamaUrl;
 document.getElementById('ollamaModelInput').value = state.ollamaModel;
 
-// Tab Switch Logic
-searchTabBtn.addEventListener('click', () => {
-  searchTabBtn.classList.add('active');
-  pipelineTabBtn.classList.remove('active');
-  searchPanel.style.display = 'flex';
-  pipelinePanel.style.display = 'none';
-});
+// Tab Switch Logic (guarded when tabs are not present in DOM)
+if (searchTabBtn && pipelineTabBtn && searchPanel && pipelinePanel) {
+  searchTabBtn.addEventListener('click', () => {
+    searchTabBtn.classList.add('active');
+    pipelineTabBtn.classList.remove('active');
+    searchPanel.style.display = 'flex';
+    pipelinePanel.style.display = 'none';
+  });
 
-pipelineTabBtn.addEventListener('click', () => {
-  pipelineTabBtn.classList.add('active');
-  searchTabBtn.classList.remove('active');
-  searchPanel.style.display = 'none';
-  pipelinePanel.style.display = 'block';
-  loadPipelineRuns();
-});
+  pipelineTabBtn.addEventListener('click', () => {
+    pipelineTabBtn.classList.add('active');
+    searchTabBtn.classList.remove('active');
+    searchPanel.style.display = 'none';
+    pipelinePanel.style.display = 'block';
+    loadPipelineRuns();
+  });
+}
 
 // Search function
 async function performSearch(query) {
@@ -404,48 +408,55 @@ function formatBytes(bytes, decimals = 2) {
 }
 
 // Drawer Close
-closeDrawerBtn.addEventListener('click', () => {
-  runDetailsDrawer.style.display = 'none';
-});
+if (closeDrawerBtn && runDetailsDrawer) {
+  closeDrawerBtn.addEventListener('click', () => {
+    runDetailsDrawer.style.display = 'none';
+  });
+}
 
 // Submit Correction
-submitCorrectionBtn.addEventListener('click', async () => {
-  if (!currentRunId) return;
+if (submitCorrectionBtn) {
+  submitCorrectionBtn.addEventListener('click', async () => {
+    if (!currentRunId) return;
 
-  const chunkSize = parseInt(document.getElementById('correctionChunkSize').value);
-  const chunkOverlap = parseInt(document.getElementById('correctionChunkOverlap').value);
-  const customText = document.getElementById('runExtractedText').value;
+    const chunkSize = parseInt(document.getElementById('correctionChunkSize').value);
+    const chunkOverlap = parseInt(document.getElementById('correctionChunkOverlap').value);
+    const customText = document.getElementById('runExtractedText').value;
 
-  submitCorrectionBtn.disabled = true;
-  submitCorrectionBtn.textContent = 'Submitting Correction...';
+    submitCorrectionBtn.disabled = true;
+    submitCorrectionBtn.textContent = 'Submitting Correction...';
 
-  try {
-    const response = await fetch(`${state.mnemosyneUrl}/api/pipeline/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: currentRunId,
-        chunk_size: chunkSize,
-        chunk_overlap: chunkOverlap,
-        custom_text: customText
-      })
-    });
+    try {
+      const response = await fetch(`${state.mnemosyneUrl}/api/pipeline/retry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: currentRunId,
+          chunk_size: chunkSize,
+          chunk_overlap: chunkOverlap,
+          custom_text: customText
+        })
+      });
 
-    if (!response.ok) throw new Error('Failed to request correction');
+      if (!response.ok) throw new Error('Failed to request correction');
 
-    alert('Correction submitted! Re-indexing is now running in the background.');
-    runDetailsDrawer.style.display = 'none';
-    loadPipelineRuns();
-  } catch (err) {
-    alert(`Error: ${err.message}`);
-  } finally {
-    submitCorrectionBtn.disabled = false;
-    submitCorrectionBtn.textContent = 'Re-run Ingestion & Correct';
-  }
-});
+      alert('Correction submitted! Re-indexing is now running in the background.');
+      if (runDetailsDrawer) runDetailsDrawer.style.display = 'none';
+      loadPipelineRuns();
+    } catch (err) {
+      alert(`Error: ${err.message}`);
+    } finally {
+      submitCorrectionBtn.disabled = false;
+      submitCorrectionBtn.textContent = 'Re-run Ingestion & Correct';
+    }
+  });
+}
 
 // Refresh Pipeline Button
-document.getElementById('refreshPipelineBtn').addEventListener('click', loadPipelineRuns);
+const refreshPipelineBtn = document.getElementById('refreshPipelineBtn');
+if (refreshPipelineBtn) {
+  refreshPipelineBtn.addEventListener('click', loadPipelineRuns);
+}
 
 async function synthesizeResults() {
   if (state.results.length === 0) return;
