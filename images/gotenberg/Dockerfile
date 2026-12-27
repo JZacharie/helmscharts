@@ -1,7 +1,7 @@
 # ==============================================================================
 # Hardened Gotenberg Build (Security Patched, Non-Root)
 # ==============================================================================
-FROM gotenberg/gotenberg:8.25.1
+FROM gotenberg/gotenberg:8.40.0
 
 USER root
 
