@@ -294,6 +294,32 @@ RUN --mount=type=bind,from=kairos-init,src=/kairos-init,dst=/kairos-init \
     /kairos-init -l debug -s install -m generic -t false -p k3s --provider-k3s-version "${K3S_VERSION}" --version "${KAIROS_VERSION}" && \
     /kairos-init -l debug -s init -m generic -t false -p k3s --provider-k3s-version "${K3S_VERSION}" --version "${KAIROS_VERSION}"
 
+# Lightweight CPU-only Hadron stage (~500MB) for non-GPU nodes with small COS_STATE partitions (2.4G)
+FROM hadron-base AS hadron-cpu
+COPY --link --from=nvidia-builder /output/ /
+RUN rm -rf \
+      /usr/libc/lib/libcuda* \
+      /usr/libc/lib/libnvidia* \
+      /usr/libc/lib/libnvoptix* \
+      /usr/libc/lib/libnvcuvid* \
+      /usr/libc/lib/libOpenCL* \
+      /usr/lib/firmware/nvidia \
+      /usr/lib/firmware/gpu-unlock \
+      /usr/bin/nvidia-* \
+      /usr/bin/nvtop \
+      /etc/udev/rules.d/71-nvidia.rules \
+      /etc/modprobe.d/gpu-unlock.conf \
+      /etc/modprobe.d/blacklist-nouveau.conf \
+      /etc/nvidia-container-runtime && \
+    if [ -d /usr/sbin ] && [ ! -L /usr/sbin ]; then \
+      ln -sf ../bin/ldconfig /usr/sbin/ldconfig; \
+      ln -sf ../bin/qemu-ga /usr/sbin/qemu-ga; \
+    fi && \
+    if [ -L /boot/vmlinuz ]; then \
+      target=$(readlink /boot/vmlinuz); \
+      cd /boot && ln -sf $(basename "$target") vmlinuz; \
+    fi
+
 # Final Stage: Merge onto Kairos Hadron base image
 FROM hadron-base AS hadron-extension
 COPY --link --from=modules-builder /output/ /usr/
