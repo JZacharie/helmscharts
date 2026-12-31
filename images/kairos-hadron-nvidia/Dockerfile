@@ -294,24 +294,28 @@ RUN --mount=type=bind,from=kairos-init,src=/kairos-init,dst=/kairos-init \
     /kairos-init -l debug -s install -m generic -t false -p k3s --provider-k3s-version "${K3S_VERSION}" --version "${KAIROS_VERSION}" && \
     /kairos-init -l debug -s init -m generic -t false -p k3s --provider-k3s-version "${K3S_VERSION}" --version "${KAIROS_VERSION}"
 
-# Lightweight CPU-only Hadron stage (~500MB) for non-GPU nodes with small COS_STATE partitions (2.4G)
+# Lightweight CPU-only Hadron stage (~500MB, no NVIDIA userspace layer) for non-GPU nodes with small COS_STATE partitions (2.4G)
+FROM nvidia-builder AS cpu-tools-builder
+RUN cp -a /output /output-cpu && \
+    rm -rf \
+      /output-cpu/usr/libc/lib/libcuda* \
+      /output-cpu/usr/libc/lib/libnvidia* \
+      /output-cpu/usr/libc/lib/libnvoptix* \
+      /output-cpu/usr/libc/lib/libnvcuvid* \
+      /output-cpu/usr/libc/lib/libOpenCL* \
+      /output-cpu/usr/lib/firmware/nvidia \
+      /output-cpu/usr/lib/firmware/gpu-unlock \
+      /output-cpu/usr/bin/nvidia-* \
+      /output-cpu/usr/bin/nvtop \
+      /output-cpu/etc/udev/rules.d/71-nvidia.rules \
+      /output-cpu/etc/modprobe.d/gpu-unlock.conf \
+      /output-cpu/etc/modprobe.d/blacklist-nouveau.conf \
+      /output-cpu/etc/nvidia-container-runtime && \
+    ldconfig -r /output-cpu -f /etc/ld.so.conf
+
 FROM hadron-base AS hadron-cpu
-COPY --link --from=nvidia-builder /output/ /
-RUN rm -rf \
-      /usr/libc/lib/libcuda* \
-      /usr/libc/lib/libnvidia* \
-      /usr/libc/lib/libnvoptix* \
-      /usr/libc/lib/libnvcuvid* \
-      /usr/libc/lib/libOpenCL* \
-      /usr/lib/firmware/nvidia \
-      /usr/lib/firmware/gpu-unlock \
-      /usr/bin/nvidia-* \
-      /usr/bin/nvtop \
-      /etc/udev/rules.d/71-nvidia.rules \
-      /etc/modprobe.d/gpu-unlock.conf \
-      /etc/modprobe.d/blacklist-nouveau.conf \
-      /etc/nvidia-container-runtime && \
-    if [ -d /usr/sbin ] && [ ! -L /usr/sbin ]; then \
+COPY --link --from=cpu-tools-builder /output-cpu/ /
+RUN if [ -d /usr/sbin ] && [ ! -L /usr/sbin ]; then \
       ln -sf ../bin/ldconfig /usr/sbin/ldconfig; \
       ln -sf ../bin/qemu-ga /usr/sbin/qemu-ga; \
     fi && \
