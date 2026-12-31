@@ -1,15 +1,11 @@
-# This Dockerfile compiles the NVIDIA open kernel modules against the exact Kairos Hadron kernel version
-# and packages them along with the NVIDIA userspace components and a glibc shim.
-#
-# It is designed to extend:
-# quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.9.1-k3s-v1.37.3-k3s1
+# This Dockerfile builds a Kairos Hadron image from ghcr.io/kairos-io/hadron + kairos-init,
+# compiles the NVIDIA open kernel modules and gpu_unlock against the exact Hadron kernel version,
+# and packages them along with the NVIDIA userspace components, qemu-guest-agent, and a glibc shim.
 
 ARG HADRON_VERSION=v0.10.0
-# Full Kairos image ref (includes kairos-agent required by NodeOpUpgrade).
-# BASE_IMAGE_TAG must be set explicitly — it's the full quay.io tag, not just HADRON_VERSION.
-ARG BASE_IMAGE=quay.io/kairos/hadron
-ARG BASE_IMAGE_TAG=v0.6.3-standard-amd64-generic-v4.9.1-k3s-v1.37.3-k3s1
-ARG VERSION=v0.6.3-standard-amd64-generic-v4.9.1-k3s-v1.37.3-k3s1-gpu-unlock
+ARG KAIROS_VERSION=v4.9.3
+ARG K3S_VERSION=v1.37.4+k3s1
+ARG VERSION=v0.10.0-standard-amd64-generic-v4.9.3-k3s-v1.37.4-k3s1-gpu-unlock
 ARG JOBS=4
 ARG NVIDIA_VERSION=580.178.04
 ARG GPU_UNLOCK_VERSION=3.0.0-beta
@@ -39,6 +35,9 @@ WORKDIR /build
 RUN curl -L https://github.com/NVIDIA/open-gpu-kernel-modules/archive/refs/tags/${NVIDIA_VERSION}.tar.gz --output nvidia.tar.gz
 RUN tar -xf nvidia.tar.gz && rm nvidia.tar.gz && mv open-gpu-kernel-modules-${NVIDIA_VERSION} nvidia-modules
 WORKDIR /build/nvidia-modules
+# Patch NVIDIA R580 open-gpu-kernel-modules for Linux 7.4+ MM/DRM API changes
+COPY patch-nvidia-linux74.py /build/patch-nvidia-linux74.py
+RUN python3 /build/patch-nvidia-linux74.py /build/nvidia-modules
 ENV CFLAGS="-Os -pipe"
 ENV LDFLAGS="--gc-sections --as-needed"
 RUN ARCH=${KERNEL_ARCH} KERNEL_UNAME="$(cat /usr/share/kernel-misc/kernel-release)" SYSSRC=/build/linux SYSOUT=/build/linux make -s -j${JOBS} modules
@@ -52,6 +51,8 @@ RUN curl -fL "https://github.com/Zagitta/gpu-unlock/archive/refs/tags/${GPU_UNLO
     curl -fL "https://github.com/Zagitta/gpu-unlock/archive/refs/heads/main.tar.gz" -o gpu-unlock.tar.gz
 RUN tar -xf gpu-unlock.tar.gz && rm gpu-unlock.tar.gz && mv gpu-unlock-* gpu-unlock
 WORKDIR /build/gpu-unlock/kernel/gpu_unlock
+# Linux 7.4 no longer transitively includes <linux/umh.h> for call_usermodehelper / UMH_WAIT_PROC
+RUN sed -i '1i #include <linux/umh.h>' overrides.c
 RUN ARCH=${KERNEL_ARCH} KDIR=/build/linux make -s -j${JOBS}
 RUN kver="$(cat /usr/share/kernel-misc/kernel-release)" && \
     mkdir -p /output/lib/modules/${kver}/kernel/drivers/video && \
@@ -283,8 +284,18 @@ RUN echo "blacklist nouveau" > ${OUTPUT}/etc/modprobe.d/blacklist-nouveau.conf
 # /sbin/ldconfig.real — copy the real glibc binary directly, not the wrapper.
 RUN cp -a /sbin/ldconfig.real ${OUTPUT}/usr/bin/ldconfig
 
+# Stage 3: Build Kairos Hadron base image using kairos-init
+FROM quay.io/kairos/kairos-init:${KAIROS_VERSION} AS kairos-init
+
+FROM ghcr.io/kairos-io/hadron:${HADRON_VERSION} AS hadron-base
+ARG KAIROS_VERSION
+ARG K3S_VERSION
+RUN --mount=type=bind,from=kairos-init,src=/kairos-init,dst=/kairos-init \
+    /kairos-init -l debug -s install -m generic -t false -p k3s --provider-k3s-version "${K3S_VERSION}" --version "${KAIROS_VERSION}" && \
+    /kairos-init -l debug -s init -m generic -t false -p k3s --provider-k3s-version "${K3S_VERSION}" --version "${KAIROS_VERSION}"
+
 # Final Stage: Merge onto Kairos Hadron base image
-FROM ${BASE_IMAGE}:${BASE_IMAGE_TAG} AS hadron-extension
+FROM hadron-base AS hadron-extension
 COPY --link --from=modules-builder /output/ /usr/
 COPY --link --from=nvidia-builder /output/ /
 # Expose /sbin/ldconfig -> /usr/bin/ldconfig and /usr/sbin/qemu-ga -> /usr/bin/qemu-ga
