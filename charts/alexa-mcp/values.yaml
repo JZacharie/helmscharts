@@ -10,8 +10,11 @@ fullnameOverride: ""
 
 serviceAccount:
   create: true
+  automount: false
   annotations: {}
   name: ""
+
+automountServiceAccountToken: false
 
 podAnnotations: {}
 
