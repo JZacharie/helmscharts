@@ -55,7 +55,7 @@ RUN mkdir -p /tmp/antigravity \
     && curl -fsSL "https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.0.4-6381998290370560/linux-x64/Antigravity%20IDE.tar.gz" | tar -xz -C /tmp/antigravity
 
 # --- Stage 2: Final Image ---
-FROM nvidia/cuda:13.2.1-runtime-ubuntu24.04
+FROM nvidia/cuda:13.5.1-runtime-ubuntu24.04
 
 LABEL maintainer="raphl"
 LABEL description="Google Antigravity with noVNC remote access and GPU support"
