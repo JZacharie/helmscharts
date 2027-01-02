@@ -230,8 +230,71 @@ spec:
               CACHE_PATH = os.path.join(PVC, ".quota-cache.json")
               TMP_CACHE = os.path.join(PVC, ".quota-cache.json.tmp")
               ACCOUNTS = [a.strip() for a in os.environ.get("ANTIGRAVITY_ACCOUNTS", "").split(",") if a.strip()]
+              REAUTH_MARKER = ".reauth-required"
+              REAUTH_KEYWORDS = (
+                  "please sign in",
+                  "sign in to view account usage",
+                  "launch the cli without arguments to sign in",
+                  "authentication required",
+                  "please visit the url to log in",
+                  "accounts.google.com/o/oauth2/auth",
+                  "invalid_grant",
+                  "authentication failed",
+                  "authentication timed out",
+              )
+
+              def _has_newer_file(directory, since_mtime):
+                  if not os.path.isdir(directory):
+                      return False
+                  for root, _dirs, files in os.walk(directory):
+                      for name in files:
+                          try:
+                              if os.path.getmtime(os.path.join(root, name)) > since_mtime:
+                                  return True
+                          except OSError:
+                              continue
+                  return False
+
+              def is_reauth_flagged(acc):
+                  acc_dir = os.path.join(PVC, acc)
+                  marker = os.path.join(acc_dir, REAUTH_MARKER)
+                  if not os.path.isfile(marker):
+                      return False
+                  try:
+                      marker_mtime = os.path.getmtime(marker)
+                  except OSError:
+                      return False
+                  for sub in ("antigravity-cli", "keyrings"):
+                      if _has_newer_file(os.path.join(acc_dir, sub), marker_mtime):
+                          try:
+                              os.remove(marker)
+                          except OSError:
+                              pass
+                          return False
+                  return True
+
+              def mark_reauth_required(acc, reason):
+                  acc_dir = os.path.join(PVC, acc)
+                  os.makedirs(acc_dir, exist_ok=True)
+                  marker = os.path.join(acc_dir, REAUTH_MARKER)
+                  tmp = marker + ".tmp"
+                  payload = {
+                      "email": acc,
+                      "reason": reason[:300],
+                      "detected_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "source": "agy-quota-collector",
+                  }
+                  try:
+                      with open(tmp, "w", encoding="utf-8") as f:
+                          json.dump(payload, f)
+                      os.replace(tmp, marker)
+                  except OSError as e:
+                      print(f"reauth marker write error for {acc}: {e}", flush=True)
+                  print(f"[AGY_REAUTH] {acc} flagged .reauth-required ({reason[:160]}) — skipping polling until re-auth.", flush=True)
 
               def collect_one(acc):
+                  if is_reauth_flagged(acc):
+                      return None
                   src_token = os.path.join(PVC, acc, "antigravity-cli", "antigravity-oauth-token")
                   src_cred = os.path.join(PVC, acc, "config-antigravity", "credential-user-scope")
                   if not os.path.exists(src_token) or not os.path.exists(src_cred):
@@ -248,16 +311,26 @@ spec:
                   env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"))
                   proc = subprocess.run(
                       ["/home/developer/.local/bin/agy", "usage", "--json"],
+                      stdin=subprocess.DEVNULL,
                       env=env, capture_output=True, text=True, timeout=20
                   )
+                  combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).lower()
+                  if proc.returncode != 0:
+                      err_msg = (proc.stderr or proc.stdout or "").strip()[:300]
+                      if any(k in combined for k in REAUTH_KEYWORDS):
+                          mark_reauth_required(acc, f"agy usage: {err_msg}")
+                          return None
+                      print(f"agy rc={proc.returncode} for {acc}: {err_msg}", flush=True)
+                      return None
+                  if any(k in combined for k in REAUTH_KEYWORDS):
+                      err_msg = (proc.stderr or proc.stdout or "").strip()[:300]
+                      mark_reauth_required(acc, f"agy usage: {err_msg}")
+                      return None
                   try:
                       if os.path.exists(dst_token):
                           shutil.copy2(dst_token, src_token)
                   except Exception:
                       pass
-                  if proc.returncode != 0:
-                      print(f"agy rc={proc.returncode} for {acc}: {proc.stderr.strip()[:300]}", flush=True)
-                      return None
                   data = json.loads(proc.stdout)
                   groups_raw = data.get("command", {}).get("data", {}).get("groups", [])
                   groups = []
