@@ -189,11 +189,15 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- if .Values.antigravityAuthPvc }}
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.antigravityAuthPvc }}
             - name: antigravity-auth
               mountPath: /mnt/antigravity-auth
               readOnly: true
+            {{- end }}
+        {{- if .Values.antigravityAuthPvc }}
         - name: agy-quota-collector
           image: "{{ .Values.agentRunnerImage.repository }}:{{ .Values.agentRunnerImage.tag }}"
           imagePullPolicy: Always
@@ -201,6 +205,7 @@ spec:
             runAsNonRoot: true
             runAsUser: 1000
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
@@ -296,11 +301,17 @@ spec:
                       print(f"cache write error: {e}", flush=True)
                   time.sleep(120)
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: antigravity-auth
               mountPath: /mnt/antigravity-auth
               readOnly: false
+        {{- end }}
       volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.antigravityAuthPvc }}
         - name: antigravity-auth
           persistentVolumeClaim:
             claimName: {{ .Values.antigravityAuthPvc }}
-          {{- end }}
+        {{- end }}
